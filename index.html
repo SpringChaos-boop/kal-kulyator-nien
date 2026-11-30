@@ -1,0 +1,777 @@
+<!DOCTYPE html>
+<html lang="ru">
+<head>
+<meta charset="UTF-8">
+<meta name="viewport" content="width=device-width, initial-scale=1.0">
+<title>Калькулятор деятельности НиЁн</title>
+<script src="https://cdn.sheetjs.com/xlsx-0.20.3/package/dist/xlsx.full.min.js"></script>
+<style>
+  /* ---------- Цветовые переменные ---------- */
+  :root {
+    --bg-body: #e0f2f1;
+    --bg-card: #ffffff;
+    --text-main: #004d40;
+    --text-muted: #607d8b;
+    --primary: #00897b;
+    --primary-hover: #00695c;
+    --accent-gold: #d4af37;
+    --border: #b2dfdb;
+    --error-bg: #ffebee;
+    --error-text: #c62828;
+    --error-border: #ffcdd2;
+    --warn-bg: #fff8e1;
+    --warn-text: #8d6e00;
+    --warn-border: #ffe082;
+    --table-stripe: #f1f8e9;
+    --table-header: #e0f2f1;
+    --shadow: 0 4px 10px rgba(0,0,0,0.05);
+  }
+
+  [data-theme="dark"] {
+    --bg-body: #0f172a;
+    --bg-card: #1e293b;
+    --text-main: #e2e8f0;
+    --text-muted: #94a3b8;
+    --primary: #06b6d4;
+    --primary-hover: #0891b2;
+    --accent-gold: #fbbf24;
+    --border: #334155;
+    --error-bg: #451a1a;
+    --error-text: #fca5a5;
+    --error-border: #7f1d1d;
+    --warn-bg: #3b2f0b;
+    --warn-text: #fcd34d;
+    --warn-border: #6b4f0a;
+    --table-stripe: #1e293b;
+    --table-header: #0f172a;
+    --shadow: 0 4px 10px rgba(0,0,0,0.3);
+  }
+
+  /* ---------- Общие стили ---------- */
+  * { box-sizing: border-box; }
+  body {
+    font-family: system-ui, -apple-system, sans-serif;
+    margin: 0;
+    padding: 30px 20px;
+    background-color: var(--bg-body);
+    color: var(--text-main);
+    transition: background-color 0.3s ease, color 0.3s ease;
+    line-height: 1.5;
+  }
+
+  /* ---------- Контейнер ---------- */
+  .app-container { max-width: 1300px; margin: 0 auto; }
+
+  /* ---------- Шапка ---------- */
+  .header {
+    display: flex;
+    justify-content: space-between;
+    align-items: center;
+    margin-bottom: 30px;
+  }
+  h1 { font-size: 1.8em; margin: 0; color: var(--text-main); }
+
+  .theme-toggle {
+    background: var(--bg-card); color: var(--text-main);
+    border: 1px solid var(--border);
+    width: 42px; height: 42px; padding: 0;
+    border-radius: 50%; cursor: pointer;
+    display: grid; place-items: center;
+    font-size: 22px; line-height: 1;
+    transition: all 0.3s ease;
+    box-shadow: var(--shadow);
+  }
+  .theme-toggle:hover { border-color: var(--primary); transform: scale(1.05); }
+
+  /* ---------- Макет ---------- */
+  .layout { display: flex; gap: 20px; align-items: flex-start; margin-bottom: 20px; }
+  .main-column { flex: 1; min-width: 0; display: flex; flex-direction: column; gap: 20px; }
+  .sidebar { width: 280px; flex-shrink: 0; position: sticky; top: 20px; }
+
+  /* ---------- Панели ---------- */
+  .panel {
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    padding: 20px;
+    box-shadow: var(--shadow);
+    transition: background-color 0.3s ease, border-color 0.3s ease;
+  }
+
+  .hint { color: var(--text-muted); font-size: 14px; margin: 0 0 16px; }
+
+  textarea {
+    width: 100%; min-height: 280px; font-family: Consolas, monospace;
+    font-size: 14px; padding: 12px; border: 1px solid var(--border);
+    border-radius: 8px; resize: vertical; background: var(--bg-body);
+    color: var(--text-main); transition: border-color 0.3s ease;
+  }
+  textarea:focus { outline: none; border-color: var(--primary); }
+
+  .buttons { margin-top: 16px; display: flex; gap: 10px; flex-wrap: wrap; }
+  button {
+    padding: 10px 20px; font-size: 14px; font-weight: 600;
+    cursor: pointer; border: 1px solid var(--border); border-radius: 8px;
+    background: var(--bg-card); color: var(--text-main);
+    transition: all 0.2s ease;
+  }
+  button:hover:not(:disabled) { background: var(--bg-body); border-color: var(--primary); }
+  button.primary { background: var(--primary); color: #fff; border-color: var(--primary); }
+  button.primary:hover:not(:disabled) { background: var(--primary-hover); }
+  button:disabled { opacity: 0.5; cursor: not-allowed; }
+
+  /* ---------- Ошибки ---------- */
+  .errors {
+    background: var(--error-bg); border: 1px solid var(--error-border);
+    border-radius: 8px; padding: 16px;
+    transition: background-color 0.3s ease;
+  }
+  .errors h2 { font-size: 1.1em; margin: 0 0 10px; color: var(--error-text); }
+  .errors ul { margin: 0; padding-left: 20px; }
+  .errors li { color: var(--error-text); font-size: 14px; margin: 6px 0; }
+
+  /* ---------- Предупреждения ---------- */
+  .warnings {
+    background: var(--warn-bg); border: 1px solid var(--warn-border);
+    border-radius: 8px; padding: 16px;
+    transition: background-color 0.3s ease;
+  }
+  .warnings h2 { font-size: 1.1em; margin: 0 0 10px; color: var(--warn-text); }
+  .warnings ul { margin: 0; padding-left: 20px; }
+  .warnings li { color: var(--warn-text); font-size: 14px; margin: 6px 0; }
+
+  /* ---------- Таблица результатов ---------- */
+  .results { overflow-x: auto; }
+  .results h2 { font-size: 1.2em; margin: 0 0 16px; }
+  table { border-collapse: collapse; width: 100%; }
+  th, td {
+    padding: 12px 16px; border-bottom: 1px solid var(--border);
+    font-size: 14px; text-align: left;
+  }
+  th {
+    background: var(--table-header); font-weight: 600;
+    color: var(--text-main); white-space: nowrap;
+  }
+  th.num, td.num { text-align: right; font-variant-numeric: tabular-nums; }
+  th.center, td.center { text-align: center; }
+  tr:nth-child(even) td { background: var(--table-stripe); }
+  tr:last-child td { border-bottom: none; }
+
+  /* ---------- Боковая панель ---------- */
+  .sidebar h2 { font-size: 1.1em; margin: 0 0 16px; text-align: center; }
+
+  .link-btn {
+    display: block; text-align: center; text-decoration: none;
+    background: var(--primary); color: #fff; padding: 10px;
+    border-radius: 8px; margin-bottom: 8px; font-weight: 600; font-size: 14px;
+    transition: background 0.2s;
+  }
+  .link-btn:hover { background: var(--primary-hover); }
+
+  .alt-link {
+    display: block; text-align: center; font-size: 12px;
+    color: var(--text-muted); text-decoration: none; margin-bottom: 16px;
+  }
+  .alt-link:hover { color: var(--primary); text-decoration: underline; }
+
+  /* ---------- Герб в сайдбаре ---------- */
+  .sidebar-heraldry {
+    text-align: center;
+    margin-top: 20px;
+    padding-top: 20px;
+    border-top: 1px solid var(--border);
+  }
+  .sidebar-heraldry img {
+    max-width: 100%; height: auto; max-height: 160px;
+    object-fit: contain;
+    filter: drop-shadow(0 4px 6px rgba(0,0,0,0.1));
+  }
+
+  /* ---------- Подвал ---------- */
+  .footer {
+    text-align: center;
+    color: var(--text-muted);
+    font-size: 14px;
+    padding: 20px;
+    background: var(--bg-card);
+    border: 1px solid var(--border);
+    border-radius: 12px;
+    box-shadow: var(--shadow);
+  }
+  .footer b { color: var(--text-main); }
+
+  /* Адаптивность */
+  @media (max-width: 900px) {
+    .layout { flex-direction: column; }
+    .sidebar { width: 100%; position: static; order: -1; }
+    .header { flex-direction: column; gap: 15px; text-align: center; }
+  }
+</style>
+</head>
+<body>
+
+<div class="app-container">
+
+  <div class="header">
+    <h1>Калькулятор деятельности НиЁн</h1>
+    <button class="theme-toggle" onclick="toggleTheme()" id="themeBtn" title="Переключить тему">🌙</button>
+  </div>
+
+  <div class="layout">
+
+    <div class="main-column">
+      <div class="panel">
+        <p class="hint">
+          Вставьте один или несколько отчётов. Блоки разделяются <b>пустой строкой</b>.<br>
+        </p>
+
+        <textarea id="input" placeholder="Унос спящих, дата — 11.11
+Я, Ревуша [871191], унёс [13] котов.
+[скриншот истории]
+
+Чистка бота, дата — 20.12
+Я, Химера, Неосуществимая Мечта [1562612], почистил бота от падали [1].
+[скриншот истории смешивания]
+
+Чистка локаций, дата — 15.09
+Я, Химера, Неосуществимая Мечта [1562612], почистил локацию
+[Зал звездных витражей] от мусора [3]."></textarea>
+
+        <div class="buttons">
+          <button class="primary" onclick="calculate()">Посчитать</button>
+          <button onclick="clearAll()">Очистить</button>
+          <button id="exportBtn" onclick="exportExcel()" disabled>Экспорт в Excel</button>
+          <button onclick="loadSample()">Загрузить пример</button>
+        </div>
+      </div>
+
+      <div id="errors"></div>
+      <div id="warnings"></div>
+      <div id="results"></div>
+    </div>
+
+    <div class="sidebar">
+      <div class="panel">
+        <h2>Полезные ссылки</h2>
+        <a href="https://catwar.su/blog996123" class="link-btn">Блог отряда НиЁн</a>
+        <a href="https://catwar.net/blog996123" class="alt-link">Если .su не открывается — нажмите сюда (.net)</a>
+        <a href="https://docs.google.com/spreadsheets/d/1IMWwwcbU-aR2um1iQXYBf-sIgypNDStVHUyc-LcSiKs/edit?gid=905471355#gid=905471355" class="link-btn">Таблица активности</a>
+        <a href="https://docs.google.com/document/d/1SMR3DVxhQ8AUDBklh0quN5NL7LNkYUjua3i65ChvQsw/edit?tab=t.0" class="link-btn">Архив НиЁн</a>
+
+        <div class="sidebar-heraldry">
+          <img src="heraldry.png" alt="Герб" onerror="this.style.display='none'">
+        </div>
+      </div>
+    </div>
+
+  </div>
+
+  <div class="footer">
+    Калькулятор разработан игроком <b>Горицвет [1705753] | Евгенией Ставропольской</b>.<br>
+    По всем вопросам обращаться к этому человеку.
+  </div>
+
+</div>
+
+<script>
+let currentRows = [];
+
+/* ---------- Тема ---------- */
+
+function applyTheme(theme) {
+  document.documentElement.setAttribute('data-theme', theme);
+  const btn = document.getElementById('themeBtn');
+  if (theme === 'dark') {
+    btn.innerHTML = '☀️';
+    btn.title = 'Включить светлую тему';
+  } else {
+    btn.innerHTML = '🌙';
+    btn.title = 'Включить тёмную тему';
+  }
+  localStorage.setItem('calc-theme', theme);
+}
+
+function toggleTheme() {
+  const current = document.documentElement.getAttribute('data-theme') || 'light';
+  applyTheme(current === 'dark' ? 'light' : 'dark');
+}
+
+(function initTheme() {
+  const saved = localStorage.getItem('calc-theme');
+  if (saved) {
+    applyTheme(saved);
+  } else {
+    const prefersDark = window.matchMedia && window.matchMedia('(prefers-color-scheme: dark)').matches;
+    applyTheme(prefersDark ? 'dark' : 'light');
+  }
+})();
+
+/* ---------- Константы расчёта ---------- */
+
+const MAX_SLEEPING_PER_DAY = 15;
+const BOT_CLEAN_POINTS = 10;
+const SPECIAL_LOCATION_POINTS = 2;
+const SPECIAL_LOCATIONS = ['песчаный берег', 'замшелый мост', 'ксд'];
+const SUPPORTED_TYPES = '«Унос спящих», «Чистка бота», «Чистка локаций», «Находка предмета»';
+
+/* ---------- Утилиты ---------- */
+
+function normalizeInput(text) {
+  return text.replace(/\r\n?/g, '\n').replace(/\u00a0/g, ' ');
+}
+
+function stripNoiseLines(text) {
+  const out = [];
+  for (const line of text.split('\n')) {
+    const t = line.trim();
+    if (/^#\d+\s.*@.*$/i.test(t)) continue;
+    if (/^Ответить\s*\|\s*Цитировать/i.test(t)) continue;
+    if (/^Жалоба$/i.test(t)) continue;
+    if (/скриншот/i.test(t)) continue;
+    out.push(line);
+  }
+  return out.join('\n');
+}
+
+function escapeHtml(s) {
+  return String(s).replace(/[&<>"']/g, c =>
+    ({ '&':'&amp;', '<':'&lt;', '>':'&gt;', '"':'&quot;', "'":'&#39;' }[c]));
+}
+
+function splitBlocks(input) {
+  return input.split(/\n\s*\n/).map(b => b.trim()).filter(b => b !== '');
+}
+
+function getBlockType(block) {
+  const first = block.split('\n')[0].trim();
+  return first.replace(/\[[^\]]*\]\s*$/, '').trim();
+}
+
+/* ---------- Даты и типы отчётов ---------- */
+
+function pad2(n) {
+  return String(n).padStart(2, '0');
+}
+
+function isValidDate(day, month) {
+  return day >= 1 && day <= 31 && month >= 1 && month <= 12;
+}
+
+function formatDateKey(day, month) {
+  return `${pad2(day)}.${pad2(month)}`;
+}
+
+function identifyType(header) {
+  const h = header.trim();
+  const patterns = [
+    ['sleeping', /^унос\s+спящих\s*,\s*дата\s*[—–-]\s*(\d{1,2})\.(\d{1,2})/i],
+    ['bot', /^чистка\s+бота\s*,\s*дата\s*[—–-]\s*(\d{1,2})\.(\d{1,2})/i],
+    ['location', /^чистка\s+локаци[йи]\s*,\s*дата\s*[—–-]\s*(\d{1,2})\.(\d{1,2})/i],
+    ['find', /^находка\s+предмета\s*,\s*дата\s*[—–-]\s*(\d{1,2})\.(\d{1,2})/i],
+  ];
+  for (const [type, re] of patterns) {
+    const m = h.match(re);
+    if (m) return { type, day: Number(m[1]), month: Number(m[2]) };
+  }
+  return null;
+}
+
+/* ---------- Проверка скобок ---------- */
+
+function checkBrackets(str) {
+  let balance = 0;
+  for (const ch of str) {
+    if (ch === '[') balance++;
+    else if (ch === ']') {
+      balance--;
+      if (balance < 0) return 'Пропущена открывающая скобка [';
+    }
+  }
+  if (balance > 0) return 'Пропущена закрывающая скобка ]';
+  return null;
+}
+
+/* ---------- Общие проверки текста отчёта ---------- */
+
+function checkBodyStart(body) {
+  if (!/^Я\s*,/i.test(body)) {
+    return 'Отчёт должен начинаться с «Я, Ник [ID], …»';
+  }
+  const bracketErr = checkBrackets(body);
+  if (bracketErr) return `${bracketErr} в отчёте`;
+  if (!/\[\d+\]/.test(body)) {
+    return 'Не найден ID в квадратных скобках';
+  }
+  return null;
+}
+
+function tailError(body, match) {
+  const rest = body.slice(match[0].length).trim();
+  if (rest !== '' && !/^[.!…]+$/.test(rest)) {
+    return `Непонятный текст в конце отчёта: "${rest}"`;
+  }
+  return null;
+}
+
+/* ---------- Парсеры отчётов ---------- */
+
+function parseSleeping(body, dateKey) {
+  const startErr = checkBodyStart(body);
+  if (startErr) return { error: startErr };
+
+  const m = body.match(/^Я\s*,\s*(.+?)\s*\[(\d+)\]\s*,\s*ун[её]с(?:ла)?\s*(?:\[\s*(\d+)\s*\]|(\d+))\s+кот(?:ов|а)?(?![а-яёa-z])/i);
+  if (!m) {
+    return { error: 'Не удалось разобрать отчёт. Ожидается: «Я, Ник [ID], унёс [N] котов.»' };
+  }
+
+  const tailErr = tailError(body, m);
+  if (tailErr) return { error: tailErr };
+
+  const count = Number(m[3] || m[4]);
+  if (!Number.isInteger(count) || count <= 0) {
+    return { error: 'Количество унесённых котов должно быть больше нуля' };
+  }
+
+  const name = m[1].trim();
+  const id = m[2];
+  return {
+    allPeople: [{ name, id }],
+    contributions: [{ id, name, cats: count, trash: 0, points: 0, date: dateKey }],
+  };
+}
+
+function parseBot(body) {
+  const startErr = checkBodyStart(body);
+  if (startErr) return { error: startErr };
+
+  const m = body.match(/^Я\s*,\s*(.+?)\s*\[(\d+)\]\s*,\s*почистил(?:а)?\s+бота\s+от\s+падали\s*(?:\[\s*(\d+)\s*\]|(\d+))/i);
+  if (!m) {
+    return { error: 'Не удалось разобрать отчёт. Ожидается: «Я, Ник [ID], почистил бота от падали [N].»' };
+  }
+
+  const tailErr = tailError(body, m);
+  if (tailErr) return { error: tailErr };
+
+  const count = Number(m[3] || m[4]);
+  if (!Number.isInteger(count) || count <= 0) {
+    return { error: 'Количество чисток бота должно быть больше нуля' };
+  }
+
+  const name = m[1].trim();
+  const id = m[2];
+  return {
+    allPeople: [{ name, id }],
+    contributions: [{
+      id, name, cats: 0, trash: 0,
+      points: count * BOT_CLEAN_POINTS,
+      date: null,
+    }],
+  };
+}
+
+function parseLocation(body) {
+  const startErr = checkBodyStart(body);
+  if (startErr) return { error: startErr };
+
+  const m = body.match(/^Я\s*,\s*(.+?)\s*\[(\d+)\]\s*,\s*почистил(?:а)?\s+локацию\s*\[([^\]]+)\]\s*от\s+мусора\s*(?:\[\s*(\d+)\s*\])?/i);
+  if (!m) {
+    return { error: 'Не удалось разобрать отчёт. Ожидается: «Я, Ник [ID], почистил локацию [Название] от мусора [N].»' };
+  }
+
+  const tailErr = tailError(body, m);
+  if (tailErr) return { error: tailErr };
+
+  const name = m[1].trim();
+  const id = m[2];
+  const locationName = m[3].trim();
+  const isSpecial = SPECIAL_LOCATIONS.includes(
+    locationName.replace(/\s+/g, ' ').toLowerCase().replace(/ё/g, 'е')
+  );
+  const countRaw = m[4] !== undefined ? Number(m[4]) : null;
+
+  let trash = 0;
+  let points = 0;
+
+  if (isSpecial) {
+    if (countRaw !== null) {
+      return { error: `Для локации «${locationName}» (${SPECIAL_LOCATION_POINTS} баллов за локацию) количество мусора не указывается` };
+    }
+    trash = 0;
+    points = SPECIAL_LOCATION_POINTS;
+  } else {
+    if (countRaw === null) {
+      return { error: `Для локации «${locationName}» не указано количество убранного мусора: «от мусора [N]»` };
+    }
+    if (!Number.isInteger(countRaw) || countRaw <= 0) {
+      return { error: `Количество мусора для локации «${locationName}» должно быть больше нуля` };
+    }
+    trash = countRaw;
+    points = countRaw;
+  }
+
+  return {
+    allPeople: [{ name, id }],
+    contributions: [{ id, name, cats: 0, trash, points, date: null }],
+  };
+}
+
+function parseFind(body) {
+  const startErr = checkBodyStart(body);
+  if (startErr) return { error: startErr };
+
+  const m = body.match(/^Я\s*,\s*(.+?)\s*\[(\d+)\]\s*,\s*наш(?:[её]л|ла)\s+бесхозн[а-яё]*\s+предмет/i);
+  if (!m) {
+    return { error: 'Не удалось разобрать отчёт. Ожидается: «Я, Ник [ID], нашёл бесхозный предмет.»' };
+  }
+
+  const tailErr = tailError(body, m);
+  if (tailErr) return { error: tailErr };
+
+  const name = m[1].trim();
+  const id = m[2];
+  return {
+    allPeople: [{ name, id }],
+    contributions: [{ id, name, cats: 0, trash: 1, points: 1, date: null }],
+  };
+}
+
+/* ---------- Разбор блока ---------- */
+
+function parseBlock(block) {
+  const lines = block.split('\n').map(l => l.trim()).filter(l => l !== '');
+  if (lines.length === 0) return { error: 'Пустой блок' };
+
+  const header = lines[0];
+  const info = identifyType(header);
+  if (!info) {
+    return { error: `Неизвестный тип отчёта: "${header}". Поддерживаются: ${SUPPORTED_TYPES}.` };
+  }
+  if (!isValidDate(info.day, info.month)) {
+    return { error: `Некорректная дата в заголовке: "${header}"` };
+  }
+
+  const dateKey = formatDateKey(info.day, info.month);
+  const body = lines.slice(1).join(' ').replace(/\s+/g, ' ').trim();
+  if (!body) return { error: 'Под заголовком нет текста отчёта' };
+
+  switch (info.type) {
+    case 'sleeping': return parseSleeping(body, dateKey);
+    case 'bot':      return parseBot(body);
+    case 'location': return parseLocation(body);
+    case 'find':     return parseFind(body);
+    default:         return { error: `Неизвестный тип отчёта: "${header}"` };
+  }
+}
+
+/* ---------- Основной расчёт ---------- */
+
+function calculate() {
+  const raw = document.getElementById('input').value;
+  if (!raw.trim()) {
+    document.getElementById('errors').innerHTML =
+      '<div class="errors"><h2>⚠ Внимание</h2><ul><li>Вставьте отчёты в поле ввода.</li></ul></div>';
+    document.getElementById('warnings').innerHTML = '';
+    document.getElementById('results').innerHTML = '';
+    document.getElementById('exportBtn').disabled = true;
+    currentRows = [];
+    return;
+  }
+
+  const cleaned = stripNoiseLines(normalizeInput(raw));
+  const blocks = splitBlocks(cleaned);
+  const errors = [];
+  const warnings = [];
+  const nameToId = new Map();
+  const idToName = new Map();
+  const aggregates = new Map();
+  const sleepingByDay = new Map();
+
+  blocks.forEach((block, idx) => {
+    const blockType = getBlockType(block);
+    const result = parseBlock(block);
+
+    if (result.error) {
+      errors.push({ num: idx + 1, type: blockType, message: result.error });
+      return;
+    }
+
+    // Кросс-проверка имя ↔ ID между отчётами
+    let crossError = null;
+    for (const p of result.allPeople) {
+      if (nameToId.has(p.name) && nameToId.get(p.name) !== p.id) {
+        crossError = `у имени "${p.name}" два разных ID — [${nameToId.get(p.name)}] и [${p.id}]`;
+        break;
+      }
+      if (idToName.has(p.id) && idToName.get(p.id) !== p.name) {
+        crossError = `у ID [${p.id}] два разных имени — "${idToName.get(p.id)}" и "${p.name}"`;
+        break;
+      }
+    }
+    if (crossError) {
+      errors.push({ num: idx + 1, type: blockType, message: crossError });
+      return;
+    }
+
+    for (const p of result.allPeople) {
+      if (!nameToId.has(p.name)) nameToId.set(p.name, p.id);
+      if (!idToName.has(p.id)) idToName.set(p.id, p.name);
+    }
+
+    for (const c of result.contributions) {
+      if (!aggregates.has(c.id)) {
+        aggregates.set(c.id, { name: c.name, id: c.id, sleeping: 0, trash: 0, points: 0 });
+      }
+      const a = aggregates.get(c.id);
+      a.trash += c.trash;
+      a.points += c.points;
+
+      if (c.cats > 0 && c.date) {
+        const key = `${c.id}|${c.date}`;
+        if (!sleepingByDay.has(key)) {
+          sleepingByDay.set(key, { id: c.id, name: c.name, date: c.date, total: 0 });
+        }
+        sleepingByDay.get(key).total += c.cats;
+      }
+    }
+  });
+
+  // Лимит 15 спящих в сутки на игрока
+  for (const rec of sleepingByDay.values()) {
+    const counted = Math.min(rec.total, MAX_SLEEPING_PER_DAY);
+    const ignored = rec.total - counted;
+    const a = aggregates.get(rec.id);
+    a.sleeping += counted;
+    a.points += counted;
+
+    if (ignored > 0) {
+      warnings.push(
+        `«${rec.name}» [${rec.id}]: за ${rec.date} указано ${rec.total} унесённых котов — ` +
+        `учтено ${MAX_SLEEPING_PER_DAY}, ${ignored} проигнорировано (лимит ${MAX_SLEEPING_PER_DAY} в сутки).`
+      );
+    }
+  }
+
+  const rows = Array.from(aggregates.values()).sort((a, b) => {
+    if (b.points !== a.points) return b.points - a.points;
+    if (b.sleeping !== a.sleeping) return b.sleeping - a.sleeping;
+    if (b.trash !== a.trash) return b.trash - a.trash;
+    return a.name.localeCompare(b.name, 'ru');
+  });
+
+  currentRows = rows;
+  renderErrors(errors);
+  renderWarnings(warnings);
+  renderResults(rows);
+}
+
+/* ---------- Рендер ---------- */
+
+function renderErrors(errors) {
+  const el = document.getElementById('errors');
+  if (errors.length === 0) { el.innerHTML = ''; return; }
+  el.innerHTML =
+    `<div class="errors"><h2>⚠ Ошибки (${errors.length})</h2><ul>` +
+    errors.map(e =>
+      `<li>Отчет №${e.num} «${escapeHtml(e.type)}»: ${escapeHtml(e.message)}. Отчет пропущен.</li>`
+    ).join('') +
+    '</ul></div>';
+}
+
+function renderWarnings(warnings) {
+  const el = document.getElementById('warnings');
+  if (warnings.length === 0) { el.innerHTML = ''; return; }
+  el.innerHTML =
+    `<div class="warnings"><h2>⚠ Предупреждения (${warnings.length})</h2><ul>` +
+    warnings.map(w => `<li>${escapeHtml(w)}</li>`).join('') +
+    '</ul></div>';
+}
+
+function renderResults(rows) {
+  const el = document.getElementById('results');
+  const btn = document.getElementById('exportBtn');
+  if (rows.length === 0) { el.innerHTML = ''; btn.disabled = true; return; }
+
+  el.innerHTML =
+    '<div class="panel results"><h2>Результаты</h2>' +
+    '<table><thead><tr>' +
+    '<th>Имя</th><th>ID</th>' +
+    '<th class="num">Убранные спящие</th>' +
+    '<th class="num">Убранный мусор</th>' +
+    '<th class="num">Баллы</th>' +
+    '</tr></thead><tbody>' +
+    rows.map(r =>
+      `<tr>
+        <td>${escapeHtml(r.name)}</td>
+        <td>${escapeHtml(r.id)}</td>
+        <td class="num">${r.sleeping}</td>
+        <td class="num">${r.trash}</td>
+        <td class="num">${r.points}</td>
+      </tr>`
+    ).join('') +
+    '</tbody></table></div>';
+  btn.disabled = false;
+}
+
+/* ---------- Экспорт ---------- */
+
+function exportExcel() {
+  if (!currentRows.length) return;
+
+  const data = currentRows.map(r => ({
+    'Имя': r.name,
+    'ID': r.id,
+    'Убранные спящие': r.sleeping,
+    'Убранный мусор': r.trash,
+    'Баллы': r.points,
+  }));
+
+  const ws = XLSX.utils.json_to_sheet(data);
+  ws['!cols'] = [
+    { wch: 30 }, { wch: 12 }, { wch: 16 }, { wch: 16 }, { wch: 10 },
+  ];
+
+  const wb = XLSX.utils.book_new();
+  XLSX.utils.book_append_sheet(wb, ws, 'Результаты');
+
+  const d = new Date();
+  const pad = n => String(n).padStart(2, '0');
+  const ts = `${d.getFullYear()}-${pad(d.getMonth()+1)}-${pad(d.getDate())}_${pad(d.getHours())}-${pad(d.getMinutes())}`;
+  XLSX.writeFile(wb, `результаты_${ts}.xlsx`);
+}
+
+/* ---------- Кнопки ---------- */
+
+function clearAll() {
+  document.getElementById('input').value = '';
+  document.getElementById('errors').innerHTML = '';
+  document.getElementById('warnings').innerHTML = '';
+  document.getElementById('results').innerHTML = '';
+  document.getElementById('exportBtn').disabled = true;
+  currentRows = [];
+}
+
+function loadSample() {
+  document.getElementById('input').value = `Унос спящих, дата — 11.11
+Я, Ревуша [871191], унёс [13] котов.
+[скриншот истории]
+
+Чистка бота, дата — 20.12
+Я, Химера, Неосуществимая Мечта [1562612], почистил бота от падали [1].
+[скриншот истории смешивания]
+
+Чистка локаций, дата — 15.09
+Я, Химера, Неосуществимая Мечта [1562612], почистил локацию
+[Зал звездных витражей] от мусора [3].
+[скриншот истории]
+
+Чистка локаций, дата — 16.09
+Я, Ревуша [871191], почистил локацию
+[Песчаный берег] от мусора.
+
+Находка предмета, дата — 18.11
+Я, Ревуша [871191], нашёл бесхозный предмет.
+[скриншот предмета на локации]`;
+}
+</script>
+</body>
+</html>
